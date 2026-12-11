@@ -489,3 +489,59 @@ ismapped(pagetable_t pagetable, uint64 va)
   }
   return 0;
 }
+
+static void
+vmprintlevel(pagetable_t pagetable, int level, uint64 base_virtual_address)
+{
+  for (int index = 0; index < 512; index++){
+    pte_t pte = pagetable[index];
+    if ((pte & PTE_V) == 0) {
+      continue;
+    }
+
+    uint64 virtual_address = base_virtual_address + ((uint64)index << (12 + 9 * level));
+    if (virtual_address >= MAXVA - (2 * PGSIZE)) {
+      break;
+    }
+
+    for (int bar = 0; bar < 3 - level; bar++) {
+      printk("| ");
+    }
+
+    printk("%d va=%p pte=%p pa=%p", index, (void *)virtual_address, (void *)pte, (void *)PTE2PA(pte));
+
+    if (pte & (PTE_R | PTE_W | PTE_X)) {
+      printk(" %s%s%s%s",
+             (pte & PTE_R) ? "R" : "-",
+             (pte & PTE_W) ? "W" : "-",
+             (pte & PTE_X) ? "X" : "-",
+             (pte & PTE_U) ? "U" : "-");
+      printk("\n");
+    } else {
+      printk("\n");
+      vmprintlevel((pagetable_t)PTE2PA(pte), level - 1, virtual_address);
+    }
+  }
+}
+
+void
+vmprint(pagetable_t pagetable)
+{
+  printk("root %p\n", pagetable);
+  vmprintlevel(pagetable, 2, 0);
+}
+
+uint64
+countpagetablepages(pagetable_t pagetable)
+{
+  uint64 count = 1;
+
+  for (int index = 0; index < 512; index++) {
+    pte_t pte = pagetable[index];
+    if ((pte & PTE_V) && (pte & (PTE_R | PTE_W | PTE_X)) == 0) {
+      count += countpagetablepages((pagetable_t)PTE2PA(pte));
+    }
+  }
+
+  return count;
+}

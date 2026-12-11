@@ -80,3 +80,17 @@ kalloc(void)
     memset((char *)r, 5, PGSIZE); // fill with junk
   return (void *)r;
 }
+
+uint64
+countfreepages(void)
+{
+  uint64 count = 0;
+
+  acquire(&kmem.lock);
+  for (struct run *run = kmem.freelist; run; run = run->next) {
+    count++;
+  }
+  release(&kmem.lock);
+
+  return count;
+}
